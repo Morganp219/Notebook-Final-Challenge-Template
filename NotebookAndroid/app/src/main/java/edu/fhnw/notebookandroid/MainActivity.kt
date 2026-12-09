@@ -1,47 +1,46 @@
 package edu.fhnw.notebookandroid
 
+import android.content.pm.PackageManager
 import android.os.Bundle
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import edu.fhnw.notebookandroid.ui.theme.NotebookAndroidTheme
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent {
-            NotebookAndroidTheme {
-                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    Greeting(
-                        name = "Android",
-                        modifier = Modifier.padding(innerPadding)
-                    )
-                }
-            }
-        }
+        askForLocalNetworkAccess()
+        setContent { NotebookAndroidTheme { AppRoot() } }
     }
 }
 
-@Composable
-fun Greeting(name: String, modifier: Modifier = Modifier) {
-    Text(
-        text = "Hello $name!",
-        modifier = modifier
-    )
+/** Android 17+ requires a runtime grant before the app can reach the dev API on the local network. */
+private fun MainActivity.askForLocalNetworkAccess() {
+    val permission = "android.permission.ACCESS_LOCAL_NETWORK"
+    if (android.os.Build.VERSION.SDK_INT < 37) return
+    if (ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED) return
+    registerForActivityResult(ActivityResultContracts.RequestPermission()) { }.launch(permission)
 }
 
-@Preview(showBackground = true)
+/** Home when signed in; otherwise Login or Register. */
 @Composable
-fun GreetingPreview() {
-    NotebookAndroidTheme {
-        Greeting("Android")
+fun AppRoot(vm: AuthViewModel = viewModel()) {
+    val state by vm.state.collectAsStateWithLifecycle()
+    var registering by rememberSaveable { mutableStateOf(false) }
+    when {
+        state.user != null -> HomeScreen(state, vm::callAuthed, vm::logout)
+        registering -> RegisterScreen(state, vm::register) { vm.clearError(); registering = false }
+        else -> LoginScreen(state, vm::login) { vm.clearError(); registering = true }
     }
 }
